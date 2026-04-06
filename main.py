@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.signal import savgol_filter
 import data_generate as dg
 import kalman_filter as kf
 
@@ -63,14 +64,24 @@ def main():
     plt.legend()
     plt.grid(True, linestyle='--', alpha=0.5)
     
-    # Figure 2: Đường thực tế và đường UKF dự đoán
+    # Figure 2: Đường thực tế và đường UKF dự đoán (làm mượt bằng Savitzky-Golay)
+    filtered_x = np.array(ukf_x)
+    filtered_y = np.array(ukf_y)
+
+    # Savitzky-Golay smoothing
+    window_length = min(51, len(filtered_x) // 2 * 2 + 1)  # đảm bảo lẻ và không vượt quá dữ liệu
+    poly_order = 3
+    smooth_x = savgol_filter(filtered_x, window_length, poly_order)
+    smooth_y = savgol_filter(filtered_y, window_length, poly_order)
+
     plt.figure(figsize=(10, 6))
-    plt.plot(true_x, true_y, label='True Trajectory', color='green', linewidth=3)
-    plt.plot(ukf_x, ukf_y, label='UKF Estimated', color='orange', linewidth=2.5, linestyle='--')
-    plt.title('Figure 2: Ground Truth vs UKF Estimated Trajectory')
+    plt.plot(true_x, true_y, label='True Trajectory', color='green', linewidth=2, linestyle='--')
+    plt.plot(filtered_x, filtered_y, color='orange', linewidth=1, alpha=0.15, label='UKF Raw (noisy)')
+    plt.plot(smooth_x, smooth_y, label='UKF Smoothed (Savitzky-Golay)', color='darkorange', linewidth=3)
+    plt.title('Figure 2: Ground Truth vs UKF Estimated Trajectory (Smoothed)')
     plt.xlabel('Distance X (m)')
     plt.ylabel('Height Y (m)')
-    plt.axhline(0, color='black', linewidth=1) 
+    plt.axhline(0, color='black', linewidth=1)
     plt.legend()
     plt.grid(True, linestyle='--', alpha=0.5)
 
