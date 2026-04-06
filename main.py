@@ -7,7 +7,7 @@ def main():
     # --- 1. Tạo dữ liệu gốc (Ground Truth) ---
     v0 = 20.0
     angle_deg = 45.0
-    dt_sim = 0.01
+    dt_sim = 0.0001
     t, true_x, true_y = dg.generate_true_trajectory(
         v0=v0, angle_deg=angle_deg, dt=dt_sim,
         m=1.0, C_d=0.47, rho=1.225, A=0.01,
@@ -15,7 +15,7 @@ def main():
     )
     
     # --- 2. Thêm nhiễu ngẫu nhiên từ 2 Radar ---
-    noise_A, noise_B, L = 1.0, 1.05, 50.0
+    noise_A, noise_B, L = 2.05, 2.0, 50.0
     (measured_x_A, measured_y_A), (measured_x_B, measured_y_B) = dg.add_measurement_noise(
         true_x, true_y, noise_std_a=noise_A, noise_std_b=noise_B, L=L
     )
