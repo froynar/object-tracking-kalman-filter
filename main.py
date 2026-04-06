@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.interpolate import make_interp_spline
+from scipy.interpolate import UnivariateSpline
 import data_generate as dg
 import kalman_filter as kf
 
@@ -64,32 +64,28 @@ def main():
     plt.legend()
     plt.grid(True, linestyle='--', alpha=0.5)
     
-    # Figure 2: Đường thực tế và đường UKF dự đoán (Downsampling + Cubic Spline)
+    # Figure 2: Đường thực tế và đường UKF dự đoán (UnivariateSpline smoothing)
     filtered_x = np.array(ukf_x)
     filtered_y = np.array(ukf_y)
 
-    # --- Downsampling: lấy 1 điểm mỗi 200 điểm ---
-    step = 200
-    idx = np.arange(0, len(filtered_x), step)
-    # Luôn bao gồm điểm cuối cùng
-    if idx[-1] != len(filtered_x) - 1:
-        idx = np.append(idx, len(filtered_x) - 1)
-    ds_x = filtered_x[idx]
-    ds_y = filtered_y[idx]
+    # --- Tham số hoá bằng chỉ số để đảm bảo đơn điệu ---
+    n = len(filtered_x)
+    t_param = np.arange(n, dtype=float)
 
-    # --- Cubic Spline qua các điểm đại diện ---
-    # Dùng chỉ số làm tham số t để đảm bảo đơn điệu
-    t_ds = np.arange(len(ds_x))
-    t_fine = np.linspace(0, t_ds[-1], 500)
+    # --- UnivariateSpline với s cực lớn → ép mượt tuyệt đối ---
+    s_value = n * 50.0
+    spline_x = UnivariateSpline(t_param, filtered_x, k=3, s=s_value)
+    spline_y = UnivariateSpline(t_param, filtered_y, k=3, s=s_value)
 
-    spline_x = make_interp_spline(t_ds, ds_x, k=3)(t_fine)
-    spline_y = make_interp_spline(t_ds, ds_y, k=3)(t_fine)
+    t_fine = np.linspace(0, n - 1, 1000)
+    smooth_x = spline_x(t_fine)
+    smooth_y = spline_y(t_fine)
 
     # --- Vẽ Figure 2 ---
     plt.figure(figsize=(10, 6))
     plt.plot(true_x, true_y, label='True Trajectory', color='green', linewidth=2, linestyle='--')
     plt.plot(filtered_x, filtered_y, color='orange', linewidth=0.5, alpha=0.05, label='UKF Raw (noisy)')
-    plt.plot(spline_x, spline_y, label='UKF Smoothed (Cubic Spline)', color='darkorange', linewidth=3)
+    plt.plot(smooth_x, smooth_y, label='UKF Smoothed (UnivariateSpline)', color='darkorange', linewidth=3)
     plt.title('Figure 2: Ground Truth vs UKF Estimated Trajectory (Smoothed)')
     plt.xlabel('Distance X (m)')
     plt.ylabel('Height Y (m)')
