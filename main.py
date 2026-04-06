@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.signal import savgol_filter
+from scipy.interpolate import make_interp_spline
 import data_generate as dg
 import kalman_filter as kf
 
@@ -64,20 +64,32 @@ def main():
     plt.legend()
     plt.grid(True, linestyle='--', alpha=0.5)
     
-    # Figure 2: Đường thực tế và đường UKF dự đoán (làm mượt bằng Savitzky-Golay)
+    # Figure 2: Đường thực tế và đường UKF dự đoán (Downsampling + Cubic Spline)
     filtered_x = np.array(ukf_x)
     filtered_y = np.array(ukf_y)
 
-    # Savitzky-Golay smoothing
-    window_length = min(51, len(filtered_x) // 2 * 2 + 1)  # đảm bảo lẻ và không vượt quá dữ liệu
-    poly_order = 3
-    smooth_x = savgol_filter(filtered_x, window_length, poly_order)
-    smooth_y = savgol_filter(filtered_y, window_length, poly_order)
+    # --- Downsampling: lấy 1 điểm mỗi 200 điểm ---
+    step = 200
+    idx = np.arange(0, len(filtered_x), step)
+    # Luôn bao gồm điểm cuối cùng
+    if idx[-1] != len(filtered_x) - 1:
+        idx = np.append(idx, len(filtered_x) - 1)
+    ds_x = filtered_x[idx]
+    ds_y = filtered_y[idx]
 
+    # --- Cubic Spline qua các điểm đại diện ---
+    # Dùng chỉ số làm tham số t để đảm bảo đơn điệu
+    t_ds = np.arange(len(ds_x))
+    t_fine = np.linspace(0, t_ds[-1], 500)
+
+    spline_x = make_interp_spline(t_ds, ds_x, k=3)(t_fine)
+    spline_y = make_interp_spline(t_ds, ds_y, k=3)(t_fine)
+
+    # --- Vẽ Figure 2 ---
     plt.figure(figsize=(10, 6))
     plt.plot(true_x, true_y, label='True Trajectory', color='green', linewidth=2, linestyle='--')
-    plt.plot(filtered_x, filtered_y, color='orange', linewidth=1, alpha=0.15, label='UKF Raw (noisy)')
-    plt.plot(smooth_x, smooth_y, label='UKF Smoothed (Savitzky-Golay)', color='darkorange', linewidth=3)
+    plt.plot(filtered_x, filtered_y, color='orange', linewidth=0.5, alpha=0.05, label='UKF Raw (noisy)')
+    plt.plot(spline_x, spline_y, label='UKF Smoothed (Cubic Spline)', color='darkorange', linewidth=3)
     plt.title('Figure 2: Ground Truth vs UKF Estimated Trajectory (Smoothed)')
     plt.xlabel('Distance X (m)')
     plt.ylabel('Height Y (m)')
