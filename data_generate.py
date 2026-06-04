@@ -25,7 +25,7 @@ def acceleration(vx, vy, g, m, C_d, rho, A, w_x, w_y, omega_z, C_M):
 
     # Lực cản không khí
     k_drag = 0.5 * rho * C_d * A / m
-    a_drag_x = -k_drag * v_rel_mag * v_rel_x
+    a_drag_x = -k_drag * v_rel_mag * v_rel_x # a = -(k.v_mag^2).vx/v_mag
     a_drag_y = -k_drag * v_rel_mag * v_rel_y
 
     # Lực Magnus

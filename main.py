@@ -2,7 +2,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.interpolate import UnivariateSpline
 import data_generate as dg
-import kalman_filter as kf
+import unscented_kalman_filter as kf
+
+
+def compute_position_rmse(x_est, y_est, x_true, y_true, mask=None):
+    if mask is None:
+        mask = np.ones(len(x_est), dtype=bool)
+    dx = x_est[mask] - x_true[mask]
+    dy = y_est[mask] - y_true[mask]
+    return np.sqrt(np.mean(dx**2 + dy**2))
+
 
 def main():
     # --- 1. Tạo dữ liệu gốc (Ground Truth) ---
@@ -20,6 +29,12 @@ def main():
     (measured_x_A, measured_y_A), (measured_x_B, measured_y_B) = dg.add_measurement_noise(
         true_x, true_y, noise_std_a=noise_A, noise_std_b=noise_B, L=L
     )
+
+    # Giả lập che khuất (Occlusion) từ index 20000 đến 40000 cho cả 2 Radar
+    start_occ, end_occ = 20000, 27000
+    test_a, test_b = 15000, 25000
+    measured_x_A, measured_y_A = dg.simulate_occlusion(measured_x_A, measured_y_A, test_a, test_b)
+    measured_x_B, measured_y_B = dg.simulate_occlusion(measured_x_B, measured_y_B, start_occ, end_occ)
 
     # --- 3. Áp dụng Unscented Kalman Filter (UKF) ---
     # Ước lượng vận tốc ban đầu
@@ -42,21 +57,37 @@ def main():
         dt_step = dt_sim if i == 0 else (t[i] - t[i-1])
         x_est, P = kf.ukf_predict(x_est, P, W_m, W_c, lambda_, dt_step, Q, m=1.0, C_d=0.47, rho=1.225, A=0.01)
         
-        # Cập nhật (Update) với dữ liệu từ 2 cảm biến
-        z = np.array([measured_x_A[i], measured_y_A[i], measured_x_B[i], measured_y_B[i]])
-        x_est, P = kf.ukf_update(x_est, P, W_m, W_c, lambda_, z, R, L)
+        # Cập nhật (Update) với dữ liệu từ 2 cảm biến nếu KHÔNG bị che khuất
+        # (Chỉ cập nhật khi CẢ 2 radar đều có dữ liệu hợp lệ vì hàm ukf_update đang nhận vector z 4 chiều)
+        if not np.isnan(measured_x_A[i]) and not np.isnan(measured_x_B[i]):
+            z = np.array([measured_x_A[i], measured_y_A[i], measured_x_B[i], measured_y_B[i]])
+            x_est, P = kf.ukf_update(x_est, P, W_m, W_c, lambda_, z, R, L)
         
         # Lưu kết quả
         ukf_x.append(x_est[0])
         ukf_y.append(x_est[1])
 
-    # --- 4. Vẽ đồ thị so sánh (Visualization) ---
+    # --- 4. Báo cáo sai số (RMSE) ---
+    ukf_x = np.array(ukf_x)
+    ukf_y = np.array(ukf_y)
+    occ_mask = np.isnan(measured_x_A) | np.isnan(measured_x_B)
+
+    rmse_all     = compute_position_rmse(ukf_x, ukf_y, true_x, true_y)
+    rmse_occ     = compute_position_rmse(ukf_x, ukf_y, true_x, true_y, mask=occ_mask)
+    rmse_no_occ  = compute_position_rmse(ukf_x, ukf_y, true_x, true_y, mask=~occ_mask)
+
+    print(f"RMSE vi tri toan bo:               {rmse_all:.3f} m")
+    print(f"RMSE vi tri trong vung mat sensor: {rmse_occ:.3f} m")
+    print(f"RMSE vi tri ngoai vung mat sensor: {rmse_no_occ:.3f} m")
+
+    # --- 5. Vẽ đồ thị so sánh (Visualization) ---
     
     # Figure 1: Đường thực tế và các điểm đo đạc Radar
     plt.figure(figsize=(10, 6))
     plt.plot(true_x, true_y, label='True Trajectory', color='green', linewidth=3)
     plt.scatter(measured_x_A, measured_y_A, label='Radar A Noisy Data', color='red', marker='x', alpha=0.3)
     plt.scatter(measured_x_B, measured_y_B, label='Radar B Noisy Data', color='blue', marker='+', alpha=0.3)
+    plt.axvspan(true_x[15000], true_x[min(27000, len(true_x)-1)], color='crimson', alpha=0.12, label='Occlusion zone')
     plt.title('Figure 1: Ground Truth vs Radar Measurements')
     plt.xlabel('Distance X (m)')
     plt.ylabel('Height Y (m)')
@@ -65,8 +96,8 @@ def main():
     plt.grid(True, linestyle='--', alpha=0.5)
     
     # Figure 2: Đường thực tế và đường UKF dự đoán (UnivariateSpline smoothing)
-    filtered_x = np.array(ukf_x)
-    filtered_y = np.array(ukf_y)
+    filtered_x = ukf_x
+    filtered_y = ukf_y
 
     # --- Tham số hoá bằng chỉ số để đảm bảo đơn điệu ---
     n = len(filtered_x)
@@ -84,7 +115,6 @@ def main():
     # --- Vẽ Figure 2 ---
     plt.figure(figsize=(10, 6))
     plt.plot(true_x, true_y, label='True Trajectory', color='green', linewidth=2, linestyle='--')
-    plt.plot(filtered_x, filtered_y, color='orange', linewidth=0.5, alpha=0.05, label='UKF Raw (noisy)')
     plt.plot(smooth_x, smooth_y, label='UKF Smoothed (UnivariateSpline)', color='darkorange', linewidth=3)
     plt.title('Figure 2: Ground Truth vs UKF Estimated Trajectory (Smoothed)')
     plt.xlabel('Distance X (m)')
