@@ -13,11 +13,20 @@ def compute_position_rmse(x_est, y_est, x_true, y_true, mask=None):
     return np.sqrt(np.mean(dx**2 + dy**2))
 
 
+def simulate_occlusion_by_time(z_x, z_y, t, start_s, end_s):
+    z_x_occluded = np.copy(z_x)
+    z_y_occluded = np.copy(z_y)
+    mask = (t >= start_s) & (t <= end_s)
+    z_x_occluded[mask] = np.nan
+    z_y_occluded[mask] = np.nan
+    return z_x_occluded, z_y_occluded
+
+
 def main():
     # --- 1. Tạo dữ liệu gốc (Ground Truth) ---
     v0 = 20.0
     angle_deg = 45.0
-    dt_sim = 0.0001
+    dt_sim = 0.01
     t, true_x, true_y = dg.generate_true_trajectory(
         v0=v0, angle_deg=angle_deg, dt=dt_sim,
         m=1.0, C_d=0.47, rho=1.225, A=0.01,
@@ -30,11 +39,15 @@ def main():
         true_x, true_y, noise_std_a=noise_A, noise_std_b=noise_B, L=L
     )
 
-    # Giả lập che khuất (Occlusion) từ index 20000 đến 40000 cho cả 2 Radar
-    start_occ, end_occ = 20000, 27000
-    test_a, test_b = 15000, 25000
-    measured_x_A, measured_y_A = dg.simulate_occlusion(measured_x_A, measured_y_A, test_a, test_b)
-    measured_x_B, measured_y_B = dg.simulate_occlusion(measured_x_B, measured_y_B, start_occ, end_occ)
+    # Giả lập che khuất (Occlusion) theo thời gian để không phụ thuộc dt_sim
+    occ_a_start_s, occ_a_end_s = 1.5, 2.5
+    occ_b_start_s, occ_b_end_s = 2.0, 2.7
+    measured_x_A, measured_y_A = simulate_occlusion_by_time(
+        measured_x_A, measured_y_A, t, occ_a_start_s, occ_a_end_s
+    )
+    measured_x_B, measured_y_B = simulate_occlusion_by_time(
+        measured_x_B, measured_y_B, t, occ_b_start_s, occ_b_end_s
+    )
 
     # --- 3. Áp dụng Unscented Kalman Filter (UKF) ---
     # Ước lượng vận tốc ban đầu
@@ -87,7 +100,25 @@ def main():
     plt.plot(true_x, true_y, label='True Trajectory', color='green', linewidth=3)
     plt.scatter(measured_x_A, measured_y_A, label='Radar A Noisy Data', color='red', marker='x', alpha=0.3)
     plt.scatter(measured_x_B, measured_y_B, label='Radar B Noisy Data', color='blue', marker='+', alpha=0.3)
-    plt.axvspan(true_x[15000], true_x[min(27000, len(true_x)-1)], color='crimson', alpha=0.12, label='Occlusion zone')
+    occ_a_mask = (t >= occ_a_start_s) & (t <= occ_a_end_s)
+    if np.any(occ_a_mask):
+        plt.axvspan(
+            true_x[occ_a_mask][0],
+            true_x[occ_a_mask][-1],
+            color='red',
+            alpha=0.12,
+            label='Radar A occlusion'
+        )
+
+    occ_b_mask = (t >= occ_b_start_s) & (t <= occ_b_end_s)
+    if np.any(occ_b_mask):
+        plt.axvspan(
+            true_x[occ_b_mask][0],
+            true_x[occ_b_mask][-1],
+            color='orange',
+            alpha=0.16,
+            label='Radar B occlusion'
+        )
     plt.title('Figure 1: Ground Truth vs Radar Measurements')
     plt.xlabel('Distance X (m)')
     plt.ylabel('Height Y (m)')

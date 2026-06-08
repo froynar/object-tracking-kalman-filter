@@ -127,12 +127,6 @@ def _rk4_predict_step(state, dt, m, C_d, rho, A, g):
 
         return np.array([vx_s, vy_s, ax, ay])
 
-    # Bốn bước RK4 chuẩn:
-    #   k1 = dt * f(s_n)
-    #   k2 = dt * f(s_n + k1/2)
-    #   k3 = dt * f(s_n + k2/2)
-    #   k4 = dt * f(s_n + k3)
-    #   s_{n+1} = s_n + (k1 + 2*k2 + 2*k3 + k4) / 6
     k1 = dt * deriv(state)
     k2 = dt * deriv(state + 0.5 * k1)
     k3 = dt * deriv(state + 0.5 * k2)
